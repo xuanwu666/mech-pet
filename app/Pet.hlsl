@@ -144,14 +144,14 @@ float4 PS(Pixel i):SV_TARGET {
         float alpha=.89+.1*gloss;
         if(hudAlpha<=0 || side<0) return float4(tint*alpha,alpha);
 
-        float2 p=float2(x,i.uv.y-1.14)*1.06;
+        float2 p=float2(x-.24,i.uv.y-.85)*1.42;
         float2 a=p+float2(.255,0);
         float d=min(capsule(a,float2(.123,.172)),capsule(a,float2(-.123,.172)));
         float2 b=float2(abs(p.x-.202),p.y);
         d=min(d,capsule(b-float2(.157,0),float2(.057,.172)));
         d=min(d,capsule(b-float2(.05,-.034),float2(-.05,.138)));
         float width=max(.003,fwidth(p.y));
-        d-=.046;
+        d-=.052;
         float hud=coverage(d,width);
         float visibility=hudAlpha*(.88+.12*max(wing,pulse));
         float halo=coverage(d-.055,width*1.4);
@@ -286,10 +286,10 @@ float4 PS(Pixel i):SV_TARGET {
         c.rgb=lerp(c.rgb,float3(.32,.985,1)*brightness,mouth);
 
         // Fixed display coordinates keep the five cells independent of gaze.
-        float2 cell=i.uv-float2(1.84,-.84);
+        float2 cell=i.uv-float2(1.84,-.87);
         float aa=max(.001,fwidth(cell.y));
-        cell.x-=.16*clamp(round(cell.x/.16),-2,2);
-        float charge=coverage(capsule(cell,float2(0,.056))-.047,aa);
+        cell.x-=.205*clamp(round(cell.x/.205),-2,2);
+        float charge=coverage(capsule(cell,float2(0,.076))-.062,aa);
         c.rgb=lerp(c.rgb,float3(.37,.98,1),hudAlpha*charge);
     }
     return float4(c.rgb*c.a,c.a);

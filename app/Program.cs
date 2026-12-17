@@ -397,15 +397,15 @@ static class Program
             for(int x=0;x<n;x++)
             {
                 int k=y*n+x;
-                if(y==795 && x>=798 && x<=920)
+                if(y==799 && x>=787 && x<=932)
                 {
                     bool bright=((on[k]>>8)&255)>180;
                     if(bright&&!lit)bars++;
                     lit=bright;
                 }
                 if(y>=1100 || off[k]==on[k])continue; // Exclude animated exhaust.
-                if(x is >=720 and <=860 && y is >=470 and <=560)letters++;
-                else if(x is >=805 and <=916 && y is >=777 and <=813)
+                if(x is >=768 and <=881 && y is >=523 and <=589)letters++;
+                else if(x is >=787 and <=932 && y is >=775 and <=824)
                 {
                     if(((off[k]>>8)&255)>150 || (off[k]>>24)!=255)
                         throw new InvalidDataException($"Battery overlap {pose.Mood} at {x},{y}");
@@ -413,13 +413,13 @@ static class Program
                 else throw new InvalidDataException($"Unexpected HUD at {x},{y}");
             }
             // Center of X and the two lower joints of W.
-            foreach(int x in new[]{755,804,827})
+            foreach(int x in new[]{798,833,853})
             {
-                int k=(x==755?515:536)*n+x;
+                int k=(x==798?556:573)*n+x;
                 if(on[k]==off[k] || ((on[k]>>8)&255)<180)
                     throw new InvalidDataException($"Missing insignia stroke at {x}");
             }
-            if(letters<2500 || bars!=5)throw new InvalidDataException($"HUD {letters}/{bars}");
+            if(letters<4200 || bars!=5)throw new InvalidDataException($"HUD {letters}/{bars}");
         }
         CheckHud(idle);
         for(int mood=0;mood<12;mood++)
