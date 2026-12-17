@@ -5,7 +5,7 @@ using M = System.Numerics.Matrix4x4;
 
 record struct Vertex(Vector3 Position, Vector4 Color, Vector3 Normal, uint Joint, float Kind);
 record struct Pose(float Yaw=0,float Pitch=0,float Roll=0,float Bob=0,float Lag=0,float Time=0,
-    Vector4 Face=default,float Blink=0,float Yawn=0,float Boost=0,float Drift=0,float Thrust=0,Vector2 DragVelocity=default,Vector3 Extra=default,float WingOpen=0,Vector2 Gaze=default,int Mood=0,Vector2 Music=default,DateTime? Clock=null,Vector2 Impulse=default,float Dash=0,int PeekSide=0,bool ShowRibbon=true,bool ShowGoggles=true);
+    Vector4 Face=default,float Blink=0,float Yawn=0,float Boost=0,float Drift=0,float Thrust=0,Vector2 DragVelocity=default,Vector3 Extra=default,float WingOpen=0,Vector2 Gaze=default,int Mood=0,Vector2 Music=default,DateTime? Clock=null,Vector2 Impulse=default,float Dash=0,int PeekSide=0,bool ShowRibbon=true,bool ShowGoggles=true,float HudAlpha=0);
 
 sealed class Scene
 {

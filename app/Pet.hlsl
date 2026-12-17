@@ -4,7 +4,7 @@ cbuffer Pose : register(b0) {
     float blink, yawn, time, extent;
     float3 extra; float wing;
     float2 gaze; float mood,dash;
-    float level,beat,hour,minute,secondPhase,peekSide;
+    float level,beat,hour,minute,secondPhase,peekSide,hudAlpha,padding;
 };
 struct Input {
     float3 pos:POSITION;
@@ -134,11 +134,18 @@ float4 PS(Pixel i):SV_TARGET {
         float3 tint=lerp(float3(.11,.53,.77),float3(.38,.98,1),saturate(.54-.58*q.y));
         tint+=.095*smoothstep(.04,.06,.12-q.y-.14*q.x);
         tint*=1-.27*smoothstep(.66,1,edge);
-        float stripe=q.x-.46*q.y+.43;
-        float aa=max(.003,fwidth(stripe));
-        float gloss=.78*coverage(abs(stripe)-.113,aa)+.51*coverage(abs(stripe-.218)-.039,aa);
-        tint=lerp(tint,1,gloss*smoothstep(-.69,.42,q.y));
-        float2 p=float2(q.x*1.255,q.y)+float2(-.24,.17);
+        float3 n=normalize(i.normal);
+        float sheen=.36*pow(saturate(dot(n,normalize(float3(-.34,.64,.69)))),9);
+        float rim=.24*pow(1-saturate(n.z),2.5);
+        float sweep=dot(n.xy,float2(.88,-.47))+.16*sin(time*.9);
+        float aa=max(.003,fwidth(sweep));
+        float band=.78*coverage(abs(sweep)-.043,aa)+.46*coverage(abs(sweep-.089)-.014,aa);
+        float gloss=saturate(sheen+rim+band);
+        tint=lerp(tint,1,gloss);
+        float alpha=.89+.1*gloss;
+        if(hudAlpha<=0) return float4(tint*alpha,alpha);
+
+        float2 p=(float2(q.x*1.255,q.y)+float2(-.16,.13))*.72;
         float d=10;
         if(side<0) {
             float2 a=p+float2(.255,0);
@@ -153,10 +160,13 @@ float4 PS(Pixel i):SV_TARGET {
             }
         }
         float width=max(.003,fwidth(p.y));
-        d-=side<0?.032:.042;
+        d-=side<0?.046:.052;
         float hud=coverage(d,width)+.21*exp(-23*abs(d));
-        tint=lerp(tint,float3(.83,1,1),saturate(hud)*(.38+.34*max(wing,pulse)));
-        float alpha=.89+.1*saturate(gloss+hud);
+        float visibility=hudAlpha*(.88+.12*max(wing,pulse));
+        float halo=coverage(d-.055,width*1.4);
+        tint=lerp(tint,float3(.015,.24,.36),.74*halo*visibility);
+        tint=lerp(tint,float3(.88,1,1),saturate(hud)*visibility);
+        alpha=.89+.1*saturate(gloss+hud*visibility);
         return float4(tint*alpha,alpha);
     }
     if(i.kind>=3 && i.kind<8) {

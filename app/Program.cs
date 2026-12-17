@@ -350,22 +350,64 @@ static class Program
         using var sheet=new Bitmap(n*2,n*2);
         using var g=Graphics.FromImage(sheet);
         g.Clear(Color.FromArgb(26,39,62));
-        Pose[] poses=[new(Time:1,ShowRibbon:false),new(43,4,Time:1,ShowRibbon:false),new(-8,9,-5,Time:2,WingOpen:1,ShowRibbon:true),
-            new(Time:1,ShowRibbon:false,ShowGoggles:false)];
+        Motion hover=new(27);
+        float previous=0;
+        for(int frame=1;frame<=270;frame++)
+        {
+            float alpha=hover.Step(frame/60f,frame<=144?default:new Point(200,0),default,330,false).HudAlpha;
+            if((frame<60 && alpha!=0) || (frame==84 && (alpha<.55f || alpha>.65f)) ||
+               (frame==144 && (alpha<.94f || alpha>.97f)) || (frame==270 && alpha!=0) ||
+               (frame<=144 ? alpha<previous : alpha>previous))
+                throw new InvalidDataException($"HUD fade {frame}: {alpha}");
+            previous=alpha;
+        }
+
+        Pose idle=new(Time:1,ShowRibbon:false);
+        Pose[] poses=[idle,idle with {HudAlpha=1},idle with {Yaw=-24},idle with {Yaw=24},
+            new(-8,9,-5,Time:2,WingOpen:1,HudAlpha:1),idle with {ShowGoggles=false},
+            idle with {Yaw=-22},idle with {Yaw=22}];
+        double leftCenter=0;
         var front=new uint[n*n];
-        for(int i=0;i<4;i++)
+        for(int i=0;i<poses.Length;i++)
         {
             using var tile=new Bitmap(n,n,PixelFormat.Format32bppPArgb);
             var bits=tile.LockBits(new(0,0,n,n),ImageLockMode.ReadWrite,tile.PixelFormat);
             try
             {
-                if(i==2)
+                if(i==4)
                     for(int j=40;j>0;j--)
                         CheckedRender(renderer,poses[i] with {Time=2-j/60f},n,bits.Scan0,bits.Stride);
-                renderer.Render(poses[i],n,bits.Scan0,bits.Stride,i==2?Scene.FixedExtent:4.25f);
+                renderer.Render(poses[i],n,bits.Scan0,bits.Stride,i==4?Scene.FixedExtent:i is 2 or 3?8.6f:4.25f);
                 var pixels=new ReadOnlySpan<uint>((void*)bits.Scan0,n*n);
                 if(i==0)pixels.CopyTo(front);
-                if(i==3)
+                if(i==1)
+                {
+                    int marks=0;
+                    for(int k=0;k<front.Length;k++)
+                        if(front[k]!=pixels[k])marks++;
+                    if(marks<1000)throw new InvalidDataException("Missing HUD");
+                }
+                if(i>=6)
+                {
+                    // Mirror the near lens into the same coordinates to cancel head motion.
+                    int count=0,sum=0;
+                    for(int y=470;y<514;y++)
+                    for(int x=515;x<685;x++)
+                    {
+                        uint c=pixels[y*n+(i==6?n-1-x:x)];
+                        if(((c>>16)&255)>175 && ((c>>8)&255)>225 && (c&255)>240)
+                        {
+                            count++;
+                            sum+=x;
+                        }
+                    }
+                    if(count<400)throw new InvalidDataException($"Missing lens highlight {count}");
+                    double center=(double)sum/count;
+                    if(i==6)leftCenter=center;
+                    else if(Math.Abs(center-leftCenter)<15)
+                        throw new InvalidDataException($"Lens centroid {leftCenter}/{center}");
+                }
+                if(i==5)
                 {
                     // Both glass footprints and the bridge must reveal porcelain.
                     foreach(int x in new[]{412,600,788})
@@ -387,7 +429,10 @@ static class Program
                 }
             }
             finally {tile.UnlockBits(bits);}
-            g.DrawImageUnscaled(tile,i%2*n,i/2*n);
+            if(i<2)g.DrawImageUnscaled(tile,i*n,0);
+            else if(i<4)g.DrawImage(tile,new Rectangle((i-2)*n/2,n,n/2,n),
+                new Rectangle(i==2?280:320,0,n/2,n),GraphicsUnit.Pixel);
+            else if(i==4)g.DrawImageUnscaled(tile,n,n);
         }
         string dir=Path.GetFullPath("../../../renders",AppContext.BaseDirectory);
         Directory.CreateDirectory(dir);

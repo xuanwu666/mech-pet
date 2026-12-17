@@ -134,6 +134,7 @@ unsafe sealed class Renderer : IDisposable
         if(pose.PeekSide is < -1 or > 1)throw new ArgumentOutOfRangeException(nameof(pose.PeekSide));
         scene.Animate(pose);
         scene.World[160].M24=extent;
+        scene.World[161].M23=pose.HudAlpha; // secondPhase, peekSide, hudAlpha, padding
         fixed(void* p=scene.World)
             ((delegate* unmanaged<nint,nint,int,nint,void*,int,int,void>)C(48))(ctx,cb,0,0,p,0,0);
         nint target=rtv,constant=cb,vertices=vb;

@@ -20,6 +20,7 @@ sealed class Motion(int? seed=null)
     internal bool CanWander(float t)=>t>=activeUntil;
     internal float Energy=>energy;
     public bool ShowRibbon=true;
+    float hoverTime,hudAlpha;
     public bool ShowGoggles=true;
     bool showWings=true;
     public bool ShowWings
@@ -139,6 +140,13 @@ sealed class Motion(int? seed=null)
         if(peekSide!=0)state=10;
         State=state;
         bool asleep=state==4;
+        bool hovered=!drag&&!asleep&&!Paused&&local.Length()<=scale*.30f;
+        hoverTime=hovered?hoverTime+dt:0;
+        float hudGoal=hoverTime>=1f?1f:0f;
+        hudAlpha+=(hudGoal-hudAlpha)*(1-Exp(-dt*(hudGoal>hudAlpha?2.2f:3.2f)));
+        if(hudAlpha<.002f)hudAlpha=0;
+        if(hudAlpha>.998f)hudAlpha=1;
+
         bool free=t>=activeUntil&&Roam&&!drag&&!asleep&&!Paused&&Abs(lean)<.05f&&dash<.05f&&f?.Airborne!=true;
         static float Smooth(float a){a=Math.Clamp(a,0,1);return a*a*(3-2*a);}
         float yawn=asleep&&idle is >=90 and <92?Sin((idle-90)*PI/2):0;
@@ -234,6 +242,6 @@ sealed class Motion(int? seed=null)
         }
         return new(yaw,pitch+8*wing,Math.Clamp(roll+(f?.Impact??0),-32,32),bob+(f?.Jump??0),lag,t,face,blink,yawn,
             Math.Clamp(angular*.0006f,-.09f,.09f),drift,.115f*vertical+energy*path.Action.Z+.72f*dash+.48f*Music.X+1.5f*Music.Y,
-            dragVelocity,extra,wing,gaze,shown,Music,ShowClock?DateTime.Now:null,f?.Impulse??default,dash,shown==10?peekSide:0,ShowRibbon,ShowGoggles);
+            dragVelocity,extra,wing,gaze,shown,Music,ShowClock?DateTime.Now:null,f?.Impulse??default,dash,shown==10?peekSide:0,ShowRibbon,ShowGoggles,hudAlpha);
     }
 }
