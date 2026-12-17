@@ -126,10 +126,9 @@ float4 PS(Pixel i):SV_TARGET {
         return float4(tint*opacity,opacity);
     }
     if(i.kind==12) {
-        // Undo the frame cant before normalizing each lens to [-1,1].
         float side=sign(i.uv.x);
-        float x=i.uv.x-side*1.33;
-        float2 q=float2(x/.8208,(i.uv.y-.99+side*x*(20./108.))/.6536);
+        float x=i.uv.x-side*1.34;
+        float2 q=float2(x/.86,(i.uv.y-1.14+side*x*.16)/.68);
         float edge=pow(abs(q.x),3)+pow(abs(q.y),3);
         float3 tint=lerp(float3(.11,.53,.77),float3(.38,.98,1),saturate(.54-.58*q.y));
         tint+=.095*smoothstep(.04,.06,.12-q.y-.14*q.x);
@@ -143,25 +142,17 @@ float4 PS(Pixel i):SV_TARGET {
         float gloss=saturate(sheen+rim+band);
         tint=lerp(tint,1,gloss);
         float alpha=.89+.1*gloss;
-        if(hudAlpha<=0) return float4(tint*alpha,alpha);
+        if(hudAlpha<=0 || side<0) return float4(tint*alpha,alpha);
 
-        float2 p=(float2(q.x*1.255,q.y)+float2(-.16,.13))*.72;
-        float d=10;
-        if(side<0) {
-            float2 a=p+float2(.255,0);
-            d=min(capsule(a,float2(.123,.172)),capsule(a,float2(-.123,.172)));
-            float2 b=float2(abs(p.x-.202),p.y);
-            d=min(d,capsule(b-float2(.157,0),float2(.057,.172)));
-            d=min(d,capsule(b-float2(.05,-.034),float2(-.05,.138)));
-        } else {
-            [unroll] for(int j=-2;j<=2;j++) {
-                float k=j*.167;
-                d=min(d,capsule(p-float2(k,.63*k*k),float2(-.13*k,.104)));
-            }
-        }
+        float2 p=float2(x,i.uv.y-1.14)*1.06;
+        float2 a=p+float2(.255,0);
+        float d=min(capsule(a,float2(.123,.172)),capsule(a,float2(-.123,.172)));
+        float2 b=float2(abs(p.x-.202),p.y);
+        d=min(d,capsule(b-float2(.157,0),float2(.057,.172)));
+        d=min(d,capsule(b-float2(.05,-.034),float2(-.05,.138)));
         float width=max(.003,fwidth(p.y));
-        d-=side<0?.046:.052;
-        float hud=coverage(d,width)+.21*exp(-23*abs(d));
+        d-=.046;
+        float hud=coverage(d,width);
         float visibility=hudAlpha*(.88+.12*max(wing,pulse));
         float halo=coverage(d-.055,width*1.4);
         tint=lerp(tint,float3(.015,.24,.36),.74*halo*visibility);
@@ -293,6 +284,13 @@ float4 PS(Pixel i):SV_TARGET {
         float3 cyan=lerp(float3(.19,.89,.98),float3(.49,1,1),top);
         c.rgb=lerp(c.rgb,cyan*brightness,eye);
         c.rgb=lerp(c.rgb,float3(.32,.985,1)*brightness,mouth);
+
+        // Fixed display coordinates keep the five cells independent of gaze.
+        float2 cell=i.uv-float2(1.84,-.84);
+        float aa=max(.001,fwidth(cell.y));
+        cell.x-=.16*clamp(round(cell.x/.16),-2,2);
+        float charge=coverage(capsule(cell,float2(0,.056))-.047,aa);
+        c.rgb=lerp(c.rgb,float3(.37,.98,1),hudAlpha*charge);
     }
     return float4(c.rgb*c.a,c.a);
 }

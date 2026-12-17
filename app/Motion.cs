@@ -19,7 +19,7 @@ sealed class Motion(int? seed=null)
     public int Selected;
     internal bool CanWander(float t)=>t>=activeUntil;
     internal float Energy=>energy;
-    public bool ShowRibbon=true;
+    public bool ShowRibbon=false;
     float hoverTime,hudAlpha;
     public bool ShowGoggles=true;
     bool showWings=true;

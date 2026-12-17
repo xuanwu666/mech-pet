@@ -341,15 +341,31 @@ static class Program
     static unsafe void Goggles(Renderer renderer)
     {
         Motion motion=new(27);
+        if(motion.ShowRibbon || motion.Step(.5f,default,default,330,false).ShowRibbon)
+            throw new InvalidDataException("Ribbon default");
+        motion.ShowRibbon=true;
+        var enabled=motion.Step(.75f,default,default,330,false);
+        if(!enabled.ShowRibbon)throw new InvalidDataException("Ribbon toggle");
         if(!motion.Step(1,default,default,330,false).ShowGoggles)
             throw new InvalidDataException("Goggles default");
         motion.ShowGoggles=false;
         if(motion.Step(2,default,default,330,false).ShowGoggles)
             throw new InvalidDataException("Goggles toggle");
         const int n=1200;
-        using var sheet=new Bitmap(n*2,n*2);
+        const int panel=800;
+        using var sheet=new Bitmap(panel*2,panel*2);
         using var g=Graphics.FromImage(sheet);
         g.Clear(Color.FromArgb(26,39,62));
+        using var dark=new SolidBrush(Color.FromArgb(20,31,51));
+        g.FillRectangle(dark,panel,0,panel,panel);
+        g.FillRectangle(dark,0,panel,panel,panel);
+        g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+        using var label=new Font("Segoe UI",19,FontStyle.Bold,GraphicsUnit.Pixel);
+        using var caption=new SolidBrush(Color.FromArgb(180,209,231));
+        g.DrawString("DEFAULT",label,caption,32,28);
+        g.DrawString("HOVER",label,caption,panel+32,28);
+        g.DrawString("36 DEG   /   LEFT + RIGHT",label,caption,32,panel+28);
+        g.DrawString("330 PX   /   1:1",label,caption,panel+32,panel+28);
         Motion hover=new(27);
         float previous=0;
         for(int frame=1;frame<=270;frame++)
@@ -363,9 +379,56 @@ static class Program
         }
 
         Pose idle=new(Time:1,ShowRibbon:false);
-        Pose[] poses=[idle,idle with {HudAlpha=1},idle with {Yaw=-24},idle with {Yaw=24},
-            new(-8,9,-5,Time:2,WingOpen:1,HudAlpha:1),idle with {ShowGoggles=false},
-            idle with {Yaw=-22},idle with {Yaw=22}];
+        Pose[] poses=[idle,idle with {HudAlpha=1},idle with {Yaw=-36},idle with {Yaw=36},
+            enabled,idle with {ShowGoggles=false},idle with {Yaw=-22},idle with {Yaw=22}];
+
+        void CheckHud(Pose pose)
+        {
+            var off=new uint[n*n];
+            var on=new uint[n*n];
+            fixed(uint* a=off,b=on)
+            {
+                renderer.Render(pose,n,(nint)a,n*4,4.25f);
+                renderer.Render(pose with {HudAlpha=1},n,(nint)b,n*4,4.25f);
+            }
+            int letters=0,bars=0;
+            bool lit=false;
+            for(int y=0;y<n;y++)
+            for(int x=0;x<n;x++)
+            {
+                int k=y*n+x;
+                if(y==795 && x>=798 && x<=920)
+                {
+                    bool bright=((on[k]>>8)&255)>180;
+                    if(bright&&!lit)bars++;
+                    lit=bright;
+                }
+                if(y>=1100 || off[k]==on[k])continue; // Exclude animated exhaust.
+                if(x is >=720 and <=860 && y is >=470 and <=560)letters++;
+                else if(x is >=805 and <=916 && y is >=777 and <=813)
+                {
+                    if(((off[k]>>8)&255)>150 || (off[k]>>24)!=255)
+                        throw new InvalidDataException($"Battery overlap {pose.Mood} at {x},{y}");
+                }
+                else throw new InvalidDataException($"Unexpected HUD at {x},{y}");
+            }
+            // Center of X and the two lower joints of W.
+            foreach(int x in new[]{755,804,827})
+            {
+                int k=(x==755?515:536)*n+x;
+                if(on[k]==off[k] || ((on[k]>>8)&255)<180)
+                    throw new InvalidDataException($"Missing insignia stroke at {x}");
+            }
+            if(letters<2500 || bars!=5)throw new InvalidDataException($"HUD {letters}/{bars}");
+        }
+        CheckHud(idle);
+        for(int mood=0;mood<12;mood++)
+        {
+            int side=mood<10?0:mood==10?-1:1;
+            CheckHud(idle with {Mood=Math.Min(10,mood),Gaze=side==0?new(.18f,.18f):new(-.18f*side,0),
+                PeekSide=side,Dash=mood==8?1:0});
+        }
+        CheckHud(idle with {Blink=1});
         double leftCenter=0;
         var front=new uint[n*n];
         for(int i=0;i<poses.Length;i++)
@@ -377,15 +440,17 @@ static class Program
                 if(i==4)
                     for(int j=40;j>0;j--)
                         CheckedRender(renderer,poses[i] with {Time=2-j/60f},n,bits.Scan0,bits.Stride);
-                renderer.Render(poses[i],n,bits.Scan0,bits.Stride,i==4?Scene.FixedExtent:i is 2 or 3?8.6f:4.25f);
+                renderer.Render(poses[i],n,bits.Scan0,bits.Stride,i==4?Scene.FixedExtent:i is 2 or 3?9.6f:4.25f);
                 var pixels=new ReadOnlySpan<uint>((void*)bits.Scan0,n*n);
                 if(i==0)pixels.CopyTo(front);
-                if(i==1)
+                if(i==4)
                 {
-                    int marks=0;
-                    for(int k=0;k<front.Length;k++)
-                        if(front[k]!=pixels[k])marks++;
-                    if(marks<1000)throw new InvalidDataException("Missing HUD");
+                    var bare=new uint[n*n];
+                    fixed(uint* ptr=bare)
+                        renderer.Render(enabled with {ShowRibbon=false},n,(nint)ptr,n*4);
+                    int silk=0;
+                    for(int k=0;k<n*n;k++)if(bare[k]!=pixels[k])silk++;
+                    if(silk<1000)throw new InvalidDataException($"Ribbon pixels {silk}");
                 }
                 if(i>=6)
                 {
@@ -429,10 +494,20 @@ static class Program
                 }
             }
             finally {tile.UnlockBits(bits);}
-            if(i<2)g.DrawImageUnscaled(tile,i*n,0);
-            else if(i<4)g.DrawImage(tile,new Rectangle((i-2)*n/2,n,n/2,n),
-                new Rectangle(i==2?280:320,0,n/2,n),GraphicsUnit.Pixel);
-            else if(i==4)g.DrawImageUnscaled(tile,n,n);
+            if(i<2)g.DrawImage(tile,i*panel,0,panel,panel);
+            else if(i<4)g.DrawImage(tile,new Rectangle((i-2)*panel/2,panel,panel/2,panel),
+                new Rectangle(300,0,n/2,n),GraphicsUnit.Pixel);
+        }
+        const int native=330;
+        for(int j=0;j<2;j++)
+        {
+            using var preview=new Bitmap(native,native,PixelFormat.Format32bppPArgb);
+            var bits=preview.LockBits(new(0,0,native,native),ImageLockMode.ReadWrite,preview.PixelFormat);
+            try { CheckedRender(renderer,poses[j],native,bits.Scan0,bits.Stride); }
+            finally { preview.UnlockBits(bits); }
+            int x=panel+35+j*400;
+            g.DrawImageUnscaled(preview,x,panel+235);
+            g.DrawString(j==0?"DEFAULT":"HOVER",label,caption,x+(j==0?122:132),panel+583);
         }
         string dir=Path.GetFullPath("../../../renders",AppContext.BaseDirectory);
         Directory.CreateDirectory(dir);

@@ -76,52 +76,58 @@ for s in [-1,1]:
 patch('Smile',visor,[(49*cos(t),-255+7*cos(t)**2+5*sin(t)) for t in angles(64)],cyan,19,0,screen)
 # Pilot goggles. Sections follow the ceramic ellipsoid in body coordinates.
 pilot=paint('PilotSlate','405675',.56)
-trim=paint('PilotTrim','91adcb',.42)
+trim=paint('PilotTrim','b5cde4',.42)
 lens=paint('PilotGlass','62e9ff')
 def rounded(t):
  return copysign(abs(cos(t))**.68,cos(t)),copysign(abs(sin(t))**.68,sin(t))
-def bridge(x,z):
- return depth(x,z)-9*(1-(x/58)**2)
-patch('GoggleBridge',body,[(58*u,111+36*v-27*u*u) for u,v in map(rounded,angles(64))],navy,28,4,bridge)
-patch('GoggleBrow',body,[(49*u,126+16*v-17*u*u) for u,v in map(rounded,angles(64))],trim,34,2,bridge)
+# Continuous brow and nose arch, mirrored about the sagittal plane.
+outline=bez((0,216),((76,216),(150,209),(201,193)),
+ ((243,180),(261,136),(261,83)),((261,23),(230,1),(179,1)),
+ ((110,1),(68,22),(36,59)),((24,73),(14,79),(0,79)))
+mask=outline+[(-x,z) for x,z in outline[-2:0:-1]]
+def surface(x,z):
+ return .76*depth(x,z)+.24*(-310+.00138*x*x+.00132*z*z)
+def shell_ring(r,d):
+ return [(x,surface(x,z)-d,z) for a,b in mask for x,z in [(r*a,132+r*(b-132))]]
+profile=[(i/24,5) for i in range(1,24)]+[(1,12),(1,32),(.988,40),(.96,44)]
+profile+=[(.96*i/24,45) for i in range(23,0,-1)]
+loft('GoggleChassis',body,[shell_ring(r,d) for r,d in profile],pilot,4)
+patch('GoggleBridge',body,[(23*u,165+13*v) for u,v in map(rounded,angles(48))],trim,50,2,surface)
+# Swept upper corners and a tapered inner lower quadrant.
+aviator=bez((74,187),((114,187),(163,180),(192,168)),
+ ((220,157),(231,128),(231,90)),((231,48),(208,35),(174,35)),
+ ((114,35),(74,54),(54,89)),((39,115),(35,147),(43,170)),
+ ((47,182),(57,187),(74,187)))[:-1]
 for s,l in [(-1,'L'),(1,'R')]:
  def section(r,d):
-  row=[]
-  for u,v in map(rounded,angles(80)):
-   x=s*(133+108*r*u)
-   z=99+86*r*v-20*r*u
-   row.append((x,depth(x,z)-d,z))
-  return row
+  return [(s*x,surface(x,z)-d,z) for a,b in aviator
+          for x,z in [(134+r*(a-134),114+r*(b-114))]]
  # Nested rolled rims and domed glass. Subdivide both surfaces to avoid chords through shell.
  def pad(name,m,profile,w=0):
   radius,back=profile[0]
   end,front=profile[-1]
   rings=[(radius*i/12,back) for i in range(1,12)]+profile+[(end*i/12,front) for i in range(11,0,-1)]
   loft('Goggle'+name+'_'+l,body,[section(r,d) for r,d in rings],m,w)
- pad('Frame',pilot,[(.94,18),(1,24),(1,39),(.96,49),(.88,53)],4)
- pad('Trim',trim,[(.89,51),(.90,55),(.87,59),(.82,60)])
- pad('Seal',navy,[(.81,58),(.83,61),(.79,64)])
- loft('GoggleLens_'+l,body,[section(.76*i/16,62) for i in range(1,17)]+
-      [section(.76*i/20,65+10*(1-(i/20)**2)) for i in range(20,0,-1)],lens,0)
+ pad('Socket',navy,[(1.06,42),(1.08,47),(1.04,52)])
+ pad('Trim',trim,[(1,50),(1.01,54),(.98,58),(.92,59)])
+ pad('Seal',ink,[(.92,57),(.935,60),(.90,62)])
+ loft('GoggleLens_'+l,body,[section(.89*i/16,60) for i in range(1,17)]+
+      [section(.89*i/20,63+11*(1-(i/20)**2)) for i in range(20,0,-1)],lens,0)
  def band(name,start,end,h,d,breadth,m,w):
   rows=[]
   for i in range(41):
    t=start+(end-start)*i/40
    row=[]
    for u,v in map(rounded,angles(32)):
-    z=80-36*(t-.71)+h*v
+    z=92-13*sin(t-.71)+h*v
     r=sqrt(1-(z/338)**2)
     off=d+breadth*u
     row.append((s*(334*r+off)*sin(t),-(310*r+off)*cos(t),z))
    rows.append(row)
   loft('Goggle'+name+'_'+l,body,rows,m,w)
- band('Strap',.70,1.53,31,24,7,navy,3)
- # Saddle follows the outside of the emitter bearing, under the strap end.
- loft('GoggleAnchor_'+l,body,[[(s*(x+10*u),-40+32*v,z)
-       for u,v in map(rounded,angles(32))]
-       for z,x in [(65,349),(58,352),(28,352),(12,350),(2,349),(-6,349)]],pilot,2)
- band('Clasp',.805,.902,43,31,11,pilot,3)
- band('Latch',.83,.875,31,42,4,trim,0)
+ band('Strap',.73,pi,30,9,8,navy,2)
+ band('Clasp',.81,.98,40,22,14,pilot,3)
+ band('Latch',.855,.92,28,36,3,trim,0)
 
 for s,l in [(-1,'L'),(1,'R')]:
  def mirror(path):return [(s*x,z) for x,z in path]
