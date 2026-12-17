@@ -78,6 +78,8 @@ sealed class Motion(int? seed=null)
     public int Fps {get;private set;}=30;
     float last,activity,activeUntil=-1,nextBlink,until,shake,lastTurn,clock;
     float yaw,pitch,roll,lag,speed,bob;
+    float musicActive,groovePhase,beatSign=1,nextBeat;
+    bool strongBeat;
     Vector4 face;
     int reaction;
     Point previous;
@@ -120,7 +122,9 @@ sealed class Motion(int? seed=null)
         previous=cursor;
         last=t;
         float idle=t-activity;
-        int state=t<until?reaction:AutoSleep&&idle>=90&&Selected==0?4:Selected;
+        bool playing=Music.X>.06f||Music.Y>.08f;
+        bool autoSleep=AutoSleep&&idle>=90&&Selected==0&&!playing&&musicActive<=.15f;
+        int state=t<until?reaction:autoSleep?4:Selected;
         if(state!=0 || drag)
             nextMood=moodEnd=0;
         else
@@ -140,6 +144,20 @@ sealed class Motion(int? seed=null)
         if(peekSide!=0)state=10;
         State=state;
         bool asleep=state==4;
+        bool canDance=!drag&&!asleep&&!Paused&&f?.Side==0&&f?.Airborne!=true;
+        bool dancing=canDance&&playing;
+        musicActive+=((dancing?1:0)-musicActive)*(1-Exp(-dt*(dancing?7f:4f)));
+        if(musicActive<.001f)musicActive=0;
+        if(musicActive>0)groovePhase=(groovePhase+dt*Tau)%Tau;
+        if(dancing&&!strongBeat&&Music.Y>.28f&&t>=nextBeat)
+        {
+            beatSign=-beatSign;
+            nextBeat=t+.22f;
+        }
+        strongBeat=Music.Y>.28f;
+        float blend=canDance?musicActive:0;
+        float beatSway=beatSign*Music.Y;
+        float musicRoll=blend*(beatSway*11f+4.5f*Music.X*Sin(groovePhase));
         bool hovered=!drag&&!asleep&&!Paused&&local.Length()<=scale*.30f;
         hoverTime=hovered?hoverTime+dt:0;
         float hudGoal=hoverTime>=1f?1f:0f;
@@ -164,7 +182,7 @@ sealed class Motion(int? seed=null)
         Vector3 next=shown switch {5=>Vector3.UnitX,6=>Vector3.UnitY,7=>Vector3.UnitZ,_=>default};
         face=target;
         extra=next;
-        Fps=free||f?.Airborne==true||dash>.01f||Abs(lean)>.01f||transition>=0||drag||t<activeUntil?60:asleep&&face.W>.98f&&yawn==0?12:30;
+        Fps=musicActive>.02f||free||f?.Airborne==true||dash>.01f||Abs(lean)>.01f||transition>=0||drag||t<activeUntil?60:asleep&&face.W>.98f&&yawn==0?12:30;
         float blink=0;
 
         if(state!=0) nextBlink=0;
@@ -183,7 +201,7 @@ sealed class Motion(int? seed=null)
         float damp=1-Exp(-dt*7);
         energy+=((free?1:0)-energy)*(1-Exp(-dt*(free?1.1f:4.5f)));
         float oldY=bob,oldRoll=roll,oldYaw=yaw;
-        bob=path.Body.Y*energy;
+        bob=path.Body.Y*energy+blend*(.42f*Music.Y+.16f*Sin(groovePhase*2));
         float drift=path.Body.X*energy;
         Wander=path.Walk*energy;
         float focus=Follow&&!asleep?Max(1-Smooth((local.Length()/scale-.38f)/.6f),
@@ -193,14 +211,15 @@ sealed class Motion(int? seed=null)
         y+=(15*Math.Clamp(local.Y/(scale*.65f),-1,1)-y)*focus;
         float vx=Math.Clamp((f?.Velocity.X??0)/720,-1,1);
         x= x*(1-Abs(lean)) + 24*lean + 23*vx;
-        y+=dash*13+Music.X*4+Music.Y*7;
+        x+=blend*beatSway*8;
+        y+=dash*13+blend*(Music.X*5.5f+Music.Y*11);
         Vector2 look=new(x/28+path.Action.W*energy,-y/18);
         if(Follow&&local.Length()>1)look=Vector2.Lerp(look,Vector2.Normalize(local),focus*.78f);
         gaze=Vector2.Lerp(gaze,Vector2.Clamp(look,new(-1),new(1))*.18f,damp);
         if(peekSide!=0)gaze=new(-.18f*peekSide,0);
         yaw+=(Math.Clamp(x,-36,36)-yaw)*damp;
         pitch+=((asleep?11:y)-pitch)*damp;
-        roll+=(path.Body.W*energy-12*lean-14*vx-roll)*damp;
+        roll+=(path.Body.W*energy-12*lean-14*vx+musicRoll-roll)*damp;
         float angular=(yaw-oldYaw)/dt;
         float vertical=initialized?(bob-oldY)/dt:0;
         float acceleration=(vertical-vy)/dt;

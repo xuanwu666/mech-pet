@@ -35,8 +35,56 @@ static class Program
                     if(row[x]!=0) throw new InvalidDataException($"Vertical clip {pose.Time}");
         }
     }
+    static unsafe void CheckMusic(Renderer renderer)
+    {
+        using var meter=new AudioMeter();
+        const float dt=1f/60;
+        Vector2 signal=default;
+        for(int i=0;i<60;i++)
+        {
+            signal=meter.SamplePeak(.001f,dt,signal);
+            if(signal!=default)throw new InvalidDataException("Noise gate");
+        }
+        Motion dance=new(19){Follow=false,Flight=new()};
+        Motion idle=new(19){Follow=false,Flight=new()};
+        var frames=new Pose[180];
+        Vector3 low=new(float.MaxValue),high=new(float.MinValue);
+        for(int i=0;i<frames.Length;i++)
+        {
+            float t=(i+1)*dt;
+            int phase=i%30;
+            signal=meter.SamplePeak(phase<6?.10f:.04f,dt,signal);
+            dance.Music=signal;
+            var p=frames[i]=dance.Step(t,default,default,330,false);
+            var q=idle.Step(t,default,default,330,false);
+            if(i<60)continue;
+            if(phase==0&&(signal.X<=.5f||signal.Y<=.35f)||phase==29&&signal.Y>=.1f)
+                throw new InvalidDataException($"Quiet beat {i} {signal}");
+            Vector3 delta=new(p.Bob-q.Bob,p.Roll-q.Roll,p.Pitch-q.Pitch);
+            low=Vector3.Min(low,delta);
+            high=Vector3.Max(high,delta);
+        }
+        if(high.X-low.X<.4f||low.Y>-3||high.Y<3||high.Z-low.Z<4)
+            throw new InvalidDataException($"Dance range {low} {high}");
+        foreach(int size in new[]{260,330,420})
+        {
+            var pixels=new uint[size*size];
+            fixed(uint* ptr=pixels)
+                foreach(var p in frames)CheckedRender(renderer,p,size,(nint)ptr,size*4);
+        }
+        dance.Roam=false;
+        dance.Step(95,default,default,330,false);
+        if(dance.State==4||dance.Fps!=60)throw new InvalidDataException("Music sleep or FPS");
+        for(int i=1;i<=180;i++)
+        {
+            dance.Music=meter.SamplePeak(.001f,dt,dance.Music);
+            dance.Step(95+i*dt,default,default,330,false);
+        }
+        if(dance.State!=4||dance.Music.Length()>.001f)throw new InvalidDataException("Music release");
+    }
     static unsafe void CheckMotion(Renderer renderer)
     {
+        CheckMusic(renderer);
         using var meter=new AudioMeter();
         if(!(meter.Peak() is >=0 and <=1))throw new InvalidDataException("Audio");
         Motion idle=new(19){AutoSleep=false,Follow=false};
