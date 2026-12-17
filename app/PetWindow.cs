@@ -32,7 +32,7 @@ partial class PetWindow : Form
     [DllImport(User)] static extern int GetWindowLongW(nint h,int index);
     [DllImport(User)] static extern int SetWindowLongW(nint h,int index,int value);
     readonly Flight flight=new();
-    readonly AudioMeter audio=new();
+    readonly AudioMeter audio=new(live:true);
     bool music=true,laser,autoFade=true,full;
     float check,lastFrame,alpha=1;
     int opacity;
@@ -161,7 +161,9 @@ partial class PetWindow : Form
             }
         }
         alpha+=((full?.28f:levels[opacity]/100f)-alpha)*(1-MathF.Exp(-dt*9));
-        motion.Music=music?audio.Sample(dt,motion.Music):default;
+        var signal=audio.Sample(dt);
+        motion.Music=music?signal:default;
+        motion.BeatPhase=audio.Phase;
         motion.Paused=full;
         bool chase=laser||GetAsyncKeyState(18)<0&&GetAsyncKeyState(4)<0;
         if(!held)pos=Advance(t,dt,mouse,chase,full,screen);

@@ -6,6 +6,26 @@ static class Program
     [STAThread]
     static int Main(string[] args)
     {
+        if(args.Contains("--audio-probe"))
+        {
+            using var meter=new AudioMeter(live:true);
+            using var log=new StreamWriter(Path.Combine(AppContext.BaseDirectory,"audio-probe.log")){AutoFlush=true};
+            var timer=System.Diagnostics.Stopwatch.StartNew();
+            double last=0;
+            for(int i=1;i<=10;)
+            {
+                Thread.Sleep(10);
+                double now=timer.Elapsed.TotalSeconds;
+                meter.Sample((float)(now-last));
+                last=now;
+                if(now<i*.5) continue;
+                string line=$"{now:F2}s Bpm={meter.Bpm:F2} Level={meter.Level:F3} Pulse={meter.Pulse:F3} Phase={meter.Phase:F3}";
+                Console.WriteLine(line);
+                log.WriteLine(line);
+                i++;
+            }
+            return 0;
+        }
         bool smoke=args.Contains("--smoke-test");
         try
         {
@@ -35,98 +55,62 @@ static class Program
                     if(row[x]!=0) throw new InvalidDataException($"Vertical clip {pose.Time}");
         }
     }
-    static void CheckMusic(Renderer renderer)
-    {
-        CheckMusic(renderer,false);
-        CheckMusic(renderer,true);
-        // Reproduce a beat envelope that never drops below the old lockout threshold.
-        Motion held=new(19){Follow=false,Flight=new(),Roam=false,Music=new(.8f,.6f)};
-        Motion idle=new(19){Follow=false,Flight=new(),Roam=false};
-        int reversals=0,side=0;
-        for(int i=1;i<=180;i++)
-        {
-            float t=i/60f;
-            float drift=held.Step(t,default,default,330,false).Drift-idle.Step(t,default,default,330,false).Drift;
-            if(MathF.Abs(drift)<.1f||Math.Sign(drift)==side)continue;
-            if(side!=0)reversals++;
-            side=Math.Sign(drift);
-        }
-        if(reversals<6)throw new InvalidDataException($"Held beat reversals {reversals}");
-    }
-    static unsafe void CheckMusic(Renderer renderer,bool pop)
+    static unsafe void CheckMusic(Renderer renderer)
     {
         using var meter=new AudioMeter();
         const float dt=1f/60;
-        Vector2 signal=default;
-        for(int i=0;i<60;i++)
-        {
-            signal=meter.SamplePeak(.001f,dt,signal);
-            if(signal!=default)throw new InvalidDataException("Noise gate");
-        }
         Motion dance=new(19){Follow=false,Flight=new(),Roam=false,ShowWings=true};
-        Motion idle=new(19){Follow=false,Flight=new(),Roam=false};
-        var frames=new Pose[180];
-        int beats=0;
-        float minBob=float.MaxValue,maxBob=float.MinValue;
-        float lastLift=0,lastDrift=0,minDrift=0,maxDrift=0;
-        bool rising=false;
-        Vector3 low=new(float.MaxValue),high=new(float.MinValue);
-        for(int i=0;i<frames.Length;i++)
+        float[] pcm=new float[800];
+        var frames=new Pose[660];
+        Motion sleepy=new(19){Follow=false,Flight=new(),Roam=false};
+        float low=0,high=0,bottom=1,top=-1;
+        for(int i=0;i<660;i++)
         {
-            float t=(i+1)*dt;
-            int phase=i%30;
-            float peak=pop ? .06f+.09f*MathF.Exp(-phase*.17f)+.012f*MathF.Abs(MathF.Sin(phase*.8f))
-                           : phase<6?.10f:.04f;
-            signal=meter.SamplePeak(peak,dt,signal);
-            dance.Music=signal;
-            var p=frames[i]=dance.Step(t,default,default,330,false);
-            var q=idle.Step(t,default,default,330,false);
-            if(p.WingOpen!=0)throw new InvalidDataException($"Dance wings {i} {p.WingOpen}");
+            for(int j=0;j<pcm.Length;j++)
+            {
+                int sample=i*800+j;
+                double t=sample/48000.0,k=t%.5;
+                pcm[j]=i>=480?0:(float)(.55*Math.Sin(Math.Tau*600*t)+.44*Math.Exp(-22*k)*Math.Sin(Math.Tau*65*k));
+            }
+            meter.ProcessMonoSamples(pcm,48000);
+            dance.Music=meter.Sample(dt);
+            dance.BeatPhase=meter.Phase;
+            var p=dance.Step(i*dt,default,default,330,false);
+            sleepy.Music=dance.Music;
+            sleepy.BeatPhase=meter.Phase;
+            sleepy.Step(89+i*dt,default,default,330,false);
+            if(i>=60 && i<480 && (sleepy.State==4 || sleepy.Fps!=60))
+                throw new InvalidDataException("Active music slept");
+            frames[i]=p;
+            if(i<480 && p.WingOpen!=0)throw new InvalidDataException($"Dance wings {i} {p.WingOpen}");
             if(i>0)
             {
                 var prev=frames[i-1];
                 Vector3 step=Vector3.Abs(new(p.Bob-prev.Bob,p.Roll-prev.Roll,p.Pitch-prev.Pitch));
-                if(!(step.X<.09f&&step.Y<2.2f&&step.Z<2.2f))
+                if(step.X>=.045f||step.Y>=1.3f||step.Z>=1.3f)
                     throw new InvalidDataException($"Dance step {i} {step}");
             }
-            float lift=p.Bob-q.Bob,drift=p.Drift-q.Drift;
-            if(lift-lastLift>.01f&&!rising){beats++;rising=true;}
-            if(lift<lastLift)rising=false;
-            if(MathF.Abs(drift-lastDrift)>=.07f||i>0&&MathF.Abs(p.Drift-frames[i-1].Drift)>=.09f)throw new InvalidDataException($"Drift step {i}");
-            minBob=Math.Min(minBob,p.Bob);
-            maxBob=Math.Max(maxBob,p.Bob);
-            lastLift=lift;
-            lastDrift=drift;
-            minDrift=Math.Min(minDrift,drift);
-            maxDrift=Math.Max(maxDrift,drift);
-            if(!pop&&i>=60&&(phase==0&&(signal.X<=.5f||signal.Y<=.35f)||phase==29&&signal.Y>=.1f))
-                throw new InvalidDataException($"Quiet beat {i} {signal}");
-            Vector3 delta=new(p.Bob-q.Bob,p.Roll-q.Roll,p.Pitch-q.Pitch);
-            low=Vector3.Min(low,delta);
-            high=Vector3.Max(high,delta);
+            if(i<300 || i>=480) continue;
+            low=Math.Min(low,p.Roll);
+            high=Math.Max(high,p.Roll);
+            bottom=Math.Min(bottom,p.Bob);
+            top=Math.Max(top,p.Bob);
+            if(dance.Fps!=60||dance.State==4)throw new InvalidDataException("Music sleep or FPS");
+            if(i==479 && meter.Bpm is not (>=114 and <=126))throw new InvalidDataException($"Tempo {meter.Bpm}");
         }
-        if(maxBob-minBob<.55f||beats<5||minDrift>=-.2f||maxDrift<=.2f||high.X-low.X<.55f||low.Y>=-6||high.Y<=6||high.Z-low.Z<.6f)
-            throw new InvalidDataException($"Dance pop={pop} beats={beats} drift={minDrift}/{maxDrift} range {low} {high}");
+        if(meter.Level!=0 || dance.Dancing || sleepy.State!=4)throw new InvalidDataException("Music release");
+        if(low>-6||high<6||Math.Abs(low+high)>1.5f||top-bottom<.36f)
+            throw new InvalidDataException($"Dance range {low}/{high} {bottom}/{top}");
         foreach(int size in new[]{260,330,420})
         {
             var pixels=new uint[size*size];
             fixed(uint* ptr=pixels)
                 foreach(var p in frames)CheckedRender(renderer,p,size,(nint)ptr,size*4);
         }
-        dance.Step(95,default,default,330,false);
-        if(dance.State==4||dance.Fps!=60)throw new InvalidDataException("Music sleep or FPS");
-        for(int i=1;i<=180;i++)
-        {
-            dance.Music=meter.SamplePeak(.001f,dt,dance.Music);
-            dance.Step(95+i*dt,default,default,330,false);
-        }
-        if(dance.State!=4||dance.Music.Length()>.001f)throw new InvalidDataException("Music release");
     }
     static unsafe void CheckMotion(Renderer renderer)
     {
         CheckMusic(renderer);
-        using var meter=new AudioMeter();
-        if(!(meter.Peak() is >=0 and <=1))throw new InvalidDataException("Audio");
         Motion idle=new(19){AutoSleep=false,Follow=false};
         Motion folded=new(19){AutoSleep=false,Follow=false,ShowWings=false};
         int modes=0,changes=0,blinks=0;
