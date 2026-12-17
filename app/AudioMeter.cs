@@ -47,11 +47,21 @@ sealed unsafe class AudioMeter : IDisposable
         try
         {
             long now=Environment.TickCount64;
-            if(now>=retry){retry=now+5000;Connect();}
+            if(meters.Count==0&&now>=retry)
+            {
+                Connect();
+                retry=meters.Count==0?now+5000:0;
+            }
             float peak=0;
             foreach(var meter in meters)
             {
-                if(((delegate* unmanaged[Stdcall]<nint,out float,int>)Slot(meter,3))(meter,out float value)>=0 && float.IsFinite(value))
+                if(((delegate* unmanaged[Stdcall]<nint,out float,int>)Slot(meter,3))(meter,out float value)<0)
+                {
+                    Release();
+                    retry=0;
+                    break;
+                }
+                if(float.IsFinite(value))
                     peak=Math.Max(peak,value);
             }
             return Math.Min(peak,1);

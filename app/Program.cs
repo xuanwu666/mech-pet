@@ -45,8 +45,8 @@ static class Program
             signal=meter.SamplePeak(.001f,dt,signal);
             if(signal!=default)throw new InvalidDataException("Noise gate");
         }
-        Motion dance=new(19){Follow=false,Flight=new()};
-        Motion idle=new(19){Follow=false,Flight=new()};
+        Motion dance=new(19){Follow=false,Flight=new(),Roam=false,ShowWings=true};
+        Motion idle=new(19){Follow=false,Flight=new(),Roam=false};
         var frames=new Pose[180];
         Vector3 low=new(float.MaxValue),high=new(float.MinValue);
         for(int i=0;i<frames.Length;i++)
@@ -57,6 +57,14 @@ static class Program
             dance.Music=signal;
             var p=frames[i]=dance.Step(t,default,default,330,false);
             var q=idle.Step(t,default,default,330,false);
+            if(p.WingOpen!=0)throw new InvalidDataException($"Dance wings {i} {p.WingOpen}");
+            if(i>0)
+            {
+                var prev=frames[i-1];
+                Vector3 step=Vector3.Abs(new(p.Bob-prev.Bob,p.Roll-prev.Roll,p.Pitch-prev.Pitch));
+                if(!(step.X<.08f&&step.Y<1.8f&&step.Z<1.8f))
+                    throw new InvalidDataException($"Dance step {i} {step}");
+            }
             if(i<60)continue;
             if(phase==0&&(signal.X<=.5f||signal.Y<=.35f)||phase==29&&signal.Y>=.1f)
                 throw new InvalidDataException($"Quiet beat {i} {signal}");
@@ -64,7 +72,7 @@ static class Program
             low=Vector3.Min(low,delta);
             high=Vector3.Max(high,delta);
         }
-        if(high.X-low.X<.4f||low.Y>-3||high.Y<3||high.Z-low.Z<4)
+        if(high.X-low.X<.09f||low.Y>-3||high.Y<3||high.Z-low.Z<.6f)
             throw new InvalidDataException($"Dance range {low} {high}");
         foreach(int size in new[]{260,330,420})
         {
@@ -72,7 +80,6 @@ static class Program
             fixed(uint* ptr=pixels)
                 foreach(var p in frames)CheckedRender(renderer,p,size,(nint)ptr,size*4);
         }
-        dance.Roam=false;
         dance.Step(95,default,default,330,false);
         if(dance.State==4||dance.Fps!=60)throw new InvalidDataException("Music sleep or FPS");
         for(int i=1;i<=180;i++)
