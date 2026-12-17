@@ -1,10 +1,12 @@
-# MechPet (`MechPet_B`)
+# MechPet
 
 基于 Windows Direct3D 11 与透明分层窗口（`UpdateLayeredWindow`）构建的 3D 机甲桌面宠物，支持实时物理交互、飞鼠滑翔翼膜、自定义护目镜 HUD 以及系统音频实时踩点律动。
 
 ## 预览
 
 ![护目镜与外观渲染检查](renders/goggles_check.png)
+
+![飞鼠翼膜展开与可选彩带状态](renders/wing_glide_states.png)
 
 ![表情系统一览](renders/expressions_v2.png)
 
