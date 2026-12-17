@@ -75,9 +75,9 @@ sealed unsafe class AudioMeter : IDisposable
         env=Math.Max(.05f,env+(peak-env)*(1-MathF.Exp(-dt*(peak>env?6f:.45f))));
         float norm=peak<.004f?0:Math.Clamp(peak/env,0,1);
         slowAvg+=(norm-slowAvg)*(1-MathF.Exp(-dt*3.2f));
-        float rawBeat=Math.Clamp((norm-slowAvg)*3.2f,0,1);
+        float rawBeat=Math.Clamp((norm-slowAvg-.07f)*4.2f,0,1);
         float level=previous.X+(norm-previous.X)*(1-MathF.Exp(-dt*(norm>previous.X?14f:4.5f)));
-        return new(level,Math.Max(rawBeat,previous.Y*MathF.Exp(-dt*8.5f)));
+        return new(level,Math.Max(rawBeat,previous.Y*MathF.Exp(-dt*12f)));
     }
     void Release()
     {

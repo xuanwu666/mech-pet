@@ -79,7 +79,7 @@ sealed class Motion(int? seed=null)
     float last,activity,activeUntil=-1,nextBlink,until,shake,lastTurn,clock;
     float yaw,pitch,roll,lag,speed,idleBob;
     float musicActive,danceBounce,danceBounceVel,danceSway,danceNod,beatSign=1,nextBeat;
-    bool strongBeat;
+    float danceLift;
     Vector4 face;
     int reaction;
     Point previous;
@@ -148,28 +148,28 @@ sealed class Motion(int? seed=null)
         bool dancing=canDance&&playing;
         musicActive+=((dancing?1:0)-musicActive)*(1-Exp(-dt*(dancing?7f:4f)));
         if(musicActive<.001f)musicActive=0;
-        if(dancing&&!strongBeat&&Music.Y>.32f&&t>=nextBeat)
+        if(dancing&&t>=nextBeat&&Music.Y>.24f)
         {
             beatSign=-beatSign;
-            nextBeat=t+.42f;
-            danceBounceVel+=3.2f*Math.Clamp(Music.Y,.3f,1f);
+            nextBeat=t+.38f;
+            danceBounceVel+=4.6f*Math.Clamp(Music.Y,.45f,1f);
         }
-        strongBeat=Music.Y>.32f;
         // Keep the damped spring stable across slower idle frames.
         int bounceSteps=(int)Ceiling(dt*120);
         float subDt=dt/bounceSteps;
-        const float bounceOmega=11f;
+        const float bounceOmega=11.5f;
         for(int i=0;i<bounceSteps;i++)
         {
-            danceBounceVel-=subDt*(bounceOmega*bounceOmega*danceBounce+2*.72f*bounceOmega*danceBounceVel);
-            danceBounce=Math.Clamp(danceBounce+subDt*danceBounceVel,-.25f,.48f);
+            danceBounceVel-=subDt*(bounceOmega*bounceOmega*danceBounce+2*.68f*bounceOmega*danceBounceVel);
+            danceBounce=Math.Clamp(danceBounce+subDt*danceBounceVel,-.32f,.68f);
         }
         float level=dancing?Music.X:0;
-        danceSway+=(beatSign*Math.Clamp(level*1.15f,0,1)-danceSway)*(1-Exp(-dt*4.2f));
-        danceNod+=(level*4+danceBounce*12-danceNod)*(1-Exp(-dt*16));
+        danceSway+=(beatSign*Math.Clamp(level*1.15f,0,1)-danceSway)*(1-Exp(-dt*4.8f));
+        danceNod+=(level*4.5f+danceBounce*14f-danceNod)*(1-Exp(-dt*14f));
         float blend=canDance?musicActive:0;
-        float musicYaw=blend*danceSway*6.5f;
-        float musicRoll=blend*danceSway*9.5f;
+        float musicYaw=blend*danceSway*9.0f;
+        float musicRoll=blend*danceSway*13.5f;
+        float musicDrift=blend*danceSway*.45f;
         bool hovered=!drag&&!asleep&&!Paused&&local.Length()<=scale*.30f;
         hoverTime=hovered?hoverTime+dt:0;
         float hudGoal=hoverTime>=1f?1f:0f;
@@ -214,8 +214,14 @@ sealed class Motion(int? seed=null)
         energy+=((free?1:0)-energy)*(1-Exp(-dt*(free?1.1f:4.5f)));
         float oldY=idleBob,oldRoll=roll,oldYaw=yaw;
         idleBob=path.Body.Y*energy;
-        float bob=idleBob+blend*danceBounce;
-        float drift=path.Body.X*energy;
+        // Scale spring travel to scene units and limit the initial kick.
+        if(blend>0||danceLift!=0)
+        {
+            float idleStep=idleBob-oldY;
+            danceLift+=Math.Clamp(blend*danceBounce*4.4f-danceLift,-5f*dt-idleStep,5f*dt-idleStep);
+        }
+        float bob=idleBob+danceLift;
+        float drift=path.Body.X*energy+musicDrift;
         Wander=path.Walk*energy;
         float focus=Follow&&!asleep?Max(1-Smooth((local.Length()/scale-.38f)/.6f),
             1-Smooth((t-activeUntil)/.55f)):0;

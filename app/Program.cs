@@ -35,7 +35,25 @@ static class Program
                     if(row[x]!=0) throw new InvalidDataException($"Vertical clip {pose.Time}");
         }
     }
-    static unsafe void CheckMusic(Renderer renderer)
+    static void CheckMusic(Renderer renderer)
+    {
+        CheckMusic(renderer,false);
+        CheckMusic(renderer,true);
+        // Reproduce a beat envelope that never drops below the old lockout threshold.
+        Motion held=new(19){Follow=false,Flight=new(),Roam=false,Music=new(.8f,.6f)};
+        Motion idle=new(19){Follow=false,Flight=new(),Roam=false};
+        int reversals=0,side=0;
+        for(int i=1;i<=180;i++)
+        {
+            float t=i/60f;
+            float drift=held.Step(t,default,default,330,false).Drift-idle.Step(t,default,default,330,false).Drift;
+            if(MathF.Abs(drift)<.1f||Math.Sign(drift)==side)continue;
+            if(side!=0)reversals++;
+            side=Math.Sign(drift);
+        }
+        if(reversals<6)throw new InvalidDataException($"Held beat reversals {reversals}");
+    }
+    static unsafe void CheckMusic(Renderer renderer,bool pop)
     {
         using var meter=new AudioMeter();
         const float dt=1f/60;
@@ -48,12 +66,18 @@ static class Program
         Motion dance=new(19){Follow=false,Flight=new(),Roam=false,ShowWings=true};
         Motion idle=new(19){Follow=false,Flight=new(),Roam=false};
         var frames=new Pose[180];
+        int beats=0;
+        float minBob=float.MaxValue,maxBob=float.MinValue;
+        float lastLift=0,lastDrift=0,minDrift=0,maxDrift=0;
+        bool rising=false;
         Vector3 low=new(float.MaxValue),high=new(float.MinValue);
         for(int i=0;i<frames.Length;i++)
         {
             float t=(i+1)*dt;
             int phase=i%30;
-            signal=meter.SamplePeak(phase<6?.10f:.04f,dt,signal);
+            float peak=pop ? .06f+.09f*MathF.Exp(-phase*.17f)+.012f*MathF.Abs(MathF.Sin(phase*.8f))
+                           : phase<6?.10f:.04f;
+            signal=meter.SamplePeak(peak,dt,signal);
             dance.Music=signal;
             var p=frames[i]=dance.Step(t,default,default,330,false);
             var q=idle.Step(t,default,default,330,false);
@@ -62,18 +86,27 @@ static class Program
             {
                 var prev=frames[i-1];
                 Vector3 step=Vector3.Abs(new(p.Bob-prev.Bob,p.Roll-prev.Roll,p.Pitch-prev.Pitch));
-                if(!(step.X<.08f&&step.Y<1.8f&&step.Z<1.8f))
+                if(!(step.X<.09f&&step.Y<2.2f&&step.Z<2.2f))
                     throw new InvalidDataException($"Dance step {i} {step}");
             }
-            if(i<60)continue;
-            if(phase==0&&(signal.X<=.5f||signal.Y<=.35f)||phase==29&&signal.Y>=.1f)
+            float lift=p.Bob-q.Bob,drift=p.Drift-q.Drift;
+            if(lift-lastLift>.01f&&!rising){beats++;rising=true;}
+            if(lift<lastLift)rising=false;
+            if(MathF.Abs(drift-lastDrift)>=.07f||i>0&&MathF.Abs(p.Drift-frames[i-1].Drift)>=.09f)throw new InvalidDataException($"Drift step {i}");
+            minBob=Math.Min(minBob,p.Bob);
+            maxBob=Math.Max(maxBob,p.Bob);
+            lastLift=lift;
+            lastDrift=drift;
+            minDrift=Math.Min(minDrift,drift);
+            maxDrift=Math.Max(maxDrift,drift);
+            if(!pop&&i>=60&&(phase==0&&(signal.X<=.5f||signal.Y<=.35f)||phase==29&&signal.Y>=.1f))
                 throw new InvalidDataException($"Quiet beat {i} {signal}");
             Vector3 delta=new(p.Bob-q.Bob,p.Roll-q.Roll,p.Pitch-q.Pitch);
             low=Vector3.Min(low,delta);
             high=Vector3.Max(high,delta);
         }
-        if(high.X-low.X<.09f||low.Y>-3||high.Y<3||high.Z-low.Z<.6f)
-            throw new InvalidDataException($"Dance range {low} {high}");
+        if(maxBob-minBob<.55f||beats<5||minDrift>=-.2f||maxDrift<=.2f||high.X-low.X<.55f||low.Y>=-6||high.Y<=6||high.Z-low.Z<.6f)
+            throw new InvalidDataException($"Dance pop={pop} beats={beats} drift={minDrift}/{maxDrift} range {low} {high}");
         foreach(int size in new[]{260,330,420})
         {
             var pixels=new uint[size*size];
